@@ -219,7 +219,8 @@ export function createNameIndex ({
   }
 
   /**
-    * Reads child shards in a stable order until the preview has enough records.
+    * Reads the exact-name shard first, then other child shards in a stable order
+    * until the preview has enough records.
    *
     * Every child belongs to the query prefix. Search applies source and category
     * filters after these rows have been collected.
@@ -233,6 +234,8 @@ export function createNameIndex ({
   async function collectPreviewRows (node, manifest, previewLimit, signal) {
     const routes = manifest.routes ?? {}
     const queue = [...routes[node]].sort().map(character => node + character)
+    const exactIndex = queue.indexOf(node + '_')
+    if (exactIndex !== -1) queue.unshift(...queue.splice(exactIndex, 1))
     const rows = []
     while (queue.length && rows.length < previewLimit) {
       const candidate = queue.shift()
