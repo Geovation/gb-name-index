@@ -123,7 +123,7 @@ sequenceDiagram
   Client-->>App: Matching records and moreAvailable status
 ```
 
-When a query identifies one leaf shard, the client reads that shard. If the query ends at a routing branch, it visits child shards in a stable order and returns a preview. `moreAvailable` is true when the preview has more child data or the selected leaf is marked as truncated in the manifest.
+When a query identifies one leaf shard, the client reads that shard. If the query ends at a routing branch, it visits the exact-name shard first, then other child shards in a stable order, and returns a preview. `moreAvailable` is true when the preview has more child data or the selected leaf is marked as truncated in the manifest.
 
 ## Client methods
 

@@ -138,6 +138,69 @@ test('collects a bounded preview from a routed prefix', async () => {
   assert.equal(results.moreAvailable, true)
 })
 
+test('prioritizes exact-name shards over numbered prefixes in previews', async () => {
+  const { fetcher, requests } = createFetcher(
+    {
+      schema,
+      ...dictionaries,
+      minimumQueryLength: 3,
+      routes: { lon: 'd', lond: 'o', londo: 'n', london: '1_2' },
+      truncated: {}
+    },
+    {
+      london_: [
+        ['London', 2, null, 0, null, 0, null, null, null, 1],
+        ['London', 2, null, 0, null, 0, null, null, null, 0]
+      ],
+      london1: [['London 1', 3, 0, 0, null, 0, null, null, null, 0]],
+      london2: [['London 2', 3, 0, 0, null, 0, null, null, null, 0]]
+    }
+  )
+  const client = createNameIndex({ baseUrl: 'https://example.test/data', fetch: fetcher })
+
+  const preview = await client.search('London', { previewLimit: 1 })
+
+  assert.deepEqual(preview.map(record => record.name), ['London', 'London'])
+  assert.deepEqual(preview.map(record => record.source), sources)
+  assert.equal(preview.moreAvailable, true)
+  assert.deepEqual(requests, [
+    'https://example.test/data/index.json',
+    'https://example.test/data/london_.json'
+  ])
+
+  const complete = await client.search('London', { previewLimit: 10 })
+
+  assert.deepEqual(complete.map(record => record.name), ['London', 'London', 'London 1', 'London 2'])
+  assert.equal(complete.moreAvailable, false)
+  assert.deepEqual(requests.slice(2), [
+    'https://example.test/data/london1.json',
+    'https://example.test/data/london2.json'
+  ])
+})
+
+test('keeps numbered descendant order when a branch has no exact-name shard', async () => {
+  const { fetcher, requests } = createFetcher(
+    {
+      schema,
+      ...dictionaries,
+      minimumQueryLength: 3,
+      routes: { bri: 's', bris: 't', brist: 'o', bristo: 'l', bristol: '21' },
+      truncated: {}
+    },
+    {
+      bristol1: [['Bristol 1', 2, null, 0, null, 0, null, null, null, 0]],
+      bristol2: [['Bristol 2', 2, null, 0, null, 0, null, null, null, 0]]
+    }
+  )
+  const client = createNameIndex({ baseUrl: 'https://example.test/data', fetch: fetcher })
+
+  const results = await client.search('Bristol', { previewLimit: 1 })
+
+  assert.deepEqual(results.map(record => record.name), ['Bristol 1'])
+  assert.equal(results.moreAvailable, true)
+  assert.equal(requests[1], 'https://example.test/data/bristol1.json')
+})
+
 test('exports source attribution and avoids shard requests for short queries', async () => {
   const { fetcher, requests } = createFetcher({ ...dictionaries, schema, minimumQueryLength: 3, routes: {} })
   const client = createNameIndex({ fetch: fetcher })
