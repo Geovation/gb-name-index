@@ -12,9 +12,20 @@ from pathlib import Path
 
 import duckdb
 import requests
+from shapely.geometry import Point, shape
+from shapely.ops import unary_union
+from shapely.prepared import prep
 
 from .build_os_open_names_index import build
 from .config import OVERTURE_PLACE_COLLECTION_URL, OVERTURE_PLACES_PRODUCT_NAME, OVERTURE_STAC_CATALOG
+
+
+def great_britain_boundary():
+    """Load the Natural Earth England, Scotland and Wales boundary."""
+    path = Path(__file__).parent / "data" / "gb-boundary.geojson"
+    with path.open(encoding="utf-8") as boundary_file:
+        collection = json.load(boundary_file)
+    return prep(unary_union([shape(feature["geometry"]) for feature in collection["features"]]))
 
 
 def parse_bbox(value: str) -> tuple[float, float, float, float]:
@@ -65,6 +76,7 @@ def read_places(
     minimum_confidence: float,
     maximum_records: int | None,
     memory_limit: str,
+    great_britain_only: bool = False,
 ) -> list[dict[str, object]]:
     """Read matching places and map Overture fields into the index record format.
 
@@ -81,9 +93,9 @@ def read_places(
         connection.execute("LOAD httpfs")
     connection.execute("SET memory_limit = ?", [memory_limit])
     connection.execute("SET threads = 1")
-    predicates = ["names.primary IS NOT NULL", "coalesce(confidence, 0) >= ?"]
+    predicates = ["names.primary IS NOT NULL", "(confidence IS NULL OR confidence >= ?)"]
     parameters: list[object] = [minimum_confidence]
-    if country:
+    if country and not great_britain_only:
         predicates.append("addresses[1].country = ?")
         parameters.append(country)
     if bbox:
@@ -98,8 +110,9 @@ def read_places(
     rows = connection.execute(
         f"""
         SELECT
-            id,
+            CAST(id AS VARCHAR) AS id,
             names.primary AS name,
+            names AS names,
             basic_category,
             addresses[1].locality AS locality,
             addresses[1].postcode AS postcode,
@@ -121,17 +134,34 @@ def read_places(
     ).fetchall()
     columns = [column[0] for column in connection.description]
     records = []
+    boundary = great_britain_boundary() if great_britain_only else None
     for row in rows:
+        longitude = row[columns.index("longitude")]
+        latitude = row[columns.index("latitude")]
+        if boundary is not None and (
+            longitude is None or latitude is None or not boundary.covers(Point(longitude, latitude))
+        ):
+            continue
         record = {
+            "ID": row[columns.index("id")],
             "NAME1": row[columns.index("name")],
             "TYPE": row[columns.index("basic_category")],
             "LOCALITY": row[columns.index("locality")],
             "POSTCODE_DISTRICT": ((row[columns.index("postcode")] or "").split() or [""])[0],
             "REGION": row[columns.index("region")],
             "COUNTRY": row[columns.index("country")],
-            "LONGITUDE": row[columns.index("longitude")],
-            "LATITUDE": row[columns.index("latitude")],
+            "LONGITUDE": longitude,
+            "LATITUDE": latitude,
         }
+        names = row[columns.index("names")]
+        alternatives = list((names.get("common") or {}).values())
+        alternatives.extend(
+            rule["value"]
+            for rule in names.get("rules") or []
+            if rule.get("value") and not any(rule.get(scope) for scope in ("between", "side", "perspectives"))
+        )
+        if alternatives:
+            record["ALTERNATE_NAMES"] = alternatives
         bounds = [
             row[columns.index("bounds_west")],
             row[columns.index("bounds_south")],

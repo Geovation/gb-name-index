@@ -5,8 +5,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import shutil
 import tempfile
+import unicodedata
+from collections import Counter
 from datetime import date
 from pathlib import Path
 
@@ -16,7 +19,8 @@ from .config import (
     GB_NAME_INDEX_PRODUCT_NAME,
     GB_BOUNDS,
     OS_OPEN_NAMES_DOWNLOAD_URL,
-    OVERTURE_OVERLAP_CATEGORIES,
+    DEDUPLICATION_DISTANCE_METRES,
+    OVERTURE_OS_SUBTYPE_MATCHES,
     OVERTURE_STAC_CATALOG,
     SOURCE_CATEGORY_CATALOG,
     SOURCE_CATEGORY_DEFAULTS,
@@ -33,7 +37,7 @@ def include_record_category(
 
     OS categories must be in the supported catalog. Overture categories may be
     new, so unlisted categories are included by default. An explicit exclusion
-    wins; an explicit include can opt an overlap category back in.
+    wins.
     """
     if category_name is None:
         return True
@@ -46,8 +50,6 @@ def include_record_category(
     if included_categories and category_key in included_categories:
         return True
     defaults = SOURCE_CATEGORY_DEFAULTS.get(source, {})
-    if source == "Overture Places" and category_key in OVERTURE_OVERLAP_CATEGORIES:
-        return False
     return defaults.get(category_key, source == "Overture Places")
 
 
@@ -74,7 +76,7 @@ def selected_overture_records(
     included_categories: set[str] | None = None,
     excluded_categories: set[str] | None = None,
 ) -> list[dict[str, object]]:
-    """Keep enabled, non-overlapping Overture records and label their source."""
+    """Keep enabled Overture records and label their source."""
     return [
         {**record, "SOURCE": "Overture Places"}
         for record in records
@@ -85,6 +87,60 @@ def selected_overture_records(
             excluded_categories=excluded_categories,
         )
     ]
+
+
+def deduplicate_overture(
+    os_records: list[dict[str, object]],
+    overture_records: list[dict[str, object]],
+) -> list[dict[str, object]]:
+    """Remove only unambiguous, nearby cross-source matches of comparable types."""
+    def comparable_name(value: object) -> str:
+        return " ".join(unicodedata.normalize("NFKC", str(value or "")).casefold().split())
+
+    eligible_subtypes = set().union(*OVERTURE_OS_SUBTYPE_MATCHES.values())
+    by_name: dict[str, list[tuple[int, dict[str, object]]]] = {}
+    for index, record in enumerate(os_records):
+        if record.get("LOCAL_TYPE") not in eligible_subtypes:
+            continue
+        name = comparable_name(record.get("NAME1"))
+        longitude, latitude = record.get("LONGITUDE"), record.get("LATITUDE")
+        if not name or not all(isinstance(value, (int, float)) and math.isfinite(value) for value in (longitude, latitude)):
+            continue
+        by_name.setdefault(name, []).append((index, record))
+
+    matches: dict[int, list[int]] = {}
+    os_match_counts: Counter[int] = Counter()
+    for index, record in enumerate(overture_records):
+        subtypes = OVERTURE_OS_SUBTYPE_MATCHES.get(record.get("TYPE"))
+        longitude, latitude = record.get("LONGITUDE"), record.get("LATITUDE")
+        if not subtypes or not all(isinstance(value, (int, float)) and math.isfinite(value) for value in (longitude, latitude)):
+            continue
+        name = comparable_name(record.get("NAME1"))
+        candidates = []
+        for os_index, candidate in by_name.get(name, []):
+            if candidate.get("LOCAL_TYPE") not in subtypes:
+                continue
+            latitude_delta = (latitude - candidate["LATITUDE"]) * 111_320
+            longitude_delta = (
+                (longitude - candidate["LONGITUDE"]) * 111_320 *
+                math.cos(math.radians((latitude + candidate["LATITUDE"]) / 2))
+            )
+            if math.hypot(latitude_delta, longitude_delta) <= DEDUPLICATION_DISTANCE_METRES:
+                candidates.append(os_index)
+        if candidates:
+            matches[index] = candidates
+            os_match_counts.update(candidates)
+
+    retained = []
+    for index, record in enumerate(overture_records):
+        if index not in matches or len(matches[index]) != 1 or os_match_counts[matches[index][0]] != 1:
+            retained.append(record)
+            continue
+        alternatives = record.get("ALTERNATE_NAMES")
+        if alternatives:
+            os_record = os_records[matches[index][0]]
+            os_record["ALTERNATE_NAMES"] = [*os_record.get("ALTERNATE_NAMES", []), *alternatives]
+    return retained
 
 
 def main() -> int:
@@ -104,6 +160,7 @@ def main() -> int:
     parser.add_argument("--memory-limit", default="1GB")
     parser.add_argument("--max-os-records", type=int, help="Optional OS Open Names limit for a small test build")
     parser.add_argument("--max-overture-records", type=int, help="Optional Overture Places limit for a small test build")
+    parser.add_argument("--keep-duplicates", action="store_true", help="Keep all records even when sources have a strong match")
     parser.add_argument(
         "--include-os-category",
         action="append",
@@ -174,10 +231,15 @@ def main() -> int:
             args.minimum_confidence,
             args.max_overture_records,
             args.memory_limit,
+            great_britain_only=True,
         ),
         included_categories=overture_included_categories,
         excluded_categories=overture_excluded_categories,
     )
+    if not args.keep_duplicates:
+        before_deduplication = len(overture_records)
+        overture_records = deduplicate_overture(os_records, overture_records)
+        print(f"Removed {before_deduplication - len(overture_records)} strong cross-source duplicates")
     records = os_records + overture_records
     releases = f"OS Open Names {os_release}; Overture Places {overture_release}"
     with tempfile.TemporaryDirectory() as temporary:

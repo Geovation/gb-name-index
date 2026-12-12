@@ -15,33 +15,25 @@
 
   let categoryQuery = "";
 
-  /**
-    * Shows the source's category label, with a readable fallback.
-   *
-   * @param {string} source - Source that defines the type.
-   * @param {string} category - Category identifier to label.
-   * @returns {string} User-facing category label.
-   */
-  function categoryLabel(source, category) {
-    if (!category) return category;
-    return categoryLabelsBySource[source]?.[category] ?? formatLabel(category);
-  }
-
-  /**
-    * Makes an unlabelled identifier readable in the filter list.
-   *
-   * @param {string} label - Identifier to format.
-   * @returns {string} Formatted label.
-   */
-  function formatLabel(label) {
-    return label ? label.replaceAll("_", " ") : label;
-  }
-
-  /** Show only the selected sources' categories that match the filter text. */
-  $: visibleCategoryGroups = selectedSources.map((source) => ({
-    source,
-    categories: (categoriesBySource[source] ?? []).filter((category) => categoryLabel(source, category).toLowerCase().includes(categoryQuery.trim().toLowerCase())),
-  }));
+  $: orderedSources = [
+    ...selectedSources,
+    ...availableSources.filter((source) => !selectedSources.includes(source)),
+  ];
+  $: availableCategories = [...new Set(selectedSources.flatMap((source) => categoriesBySource[source] ?? []))];
+  $: categoryChoices = [
+    ...selectedCategories.filter((category) => availableCategories.includes(category)),
+    ...availableCategories.filter((category) => !selectedCategories.includes(category)).sort((left, right) =>
+      selectedCategoryLabel(left, selectedSources, categoriesBySource, categoryLabelsBySource)
+        .localeCompare(selectedCategoryLabel(right, selectedSources, categoriesBySource, categoryLabelsBySource))
+    ),
+  ].map((category) => ({
+    category,
+    label: selectedCategoryLabel(category, selectedSources, categoriesBySource, categoryLabelsBySource),
+    sources: selectedSources.filter((source) => categoriesBySource[source]?.includes(category)).join(", "),
+    selectedIndex: selectedCategories.indexOf(category),
+  })).filter((choice) =>
+    `${choice.label} ${choice.category} ${choice.sources}`.toLowerCase().includes(categoryQuery.trim().toLowerCase())
+  );
 </script>
 
 <details class="refinements">
@@ -49,55 +41,44 @@
   
   <section class="refinement-group" aria-labelledby="source-heading">
     <h2 id="source-heading">Sources</h2>
-    <div class="choices">
-      {#each availableSources as source}
-        <label class="choice">
-          <input type="checkbox" checked={selectedSources.includes(source)} onchange={() => onSourceChange(source)} />
-          <span>{source}</span>
-        </label>
-      {/each}
-    </div>
-    {#if selectedSources.length > 1}
-      <ol class="priority-list" aria-label="Source priority">
-        {#each selectedSources as source, index}
-          <li>
+    <p class="refinement-help">Choose datasets to search. OS Open Names covers settlements, roads and geographic features; Overture Places adds businesses, services and amenities.</p>
+    <p class="refinement-help">Use the arrows to put preferred sources first among loaded results. Exact-name matches come first regardless of source.</p>
+    <ol class="priority-list" aria-label="Sources and priority">
+      {#each orderedSources as source (source)}
+        {@const index = selectedSources.indexOf(source)}
+        <li>
+          <label class="choice">
+            <input type="checkbox" checked={index !== -1} onchange={() => onSourceChange(source)} />
             <span>{source}</span>
-            <button class="priority-button" type="button" aria-label={`Move ${source} up`} disabled={index === 0} onclick={() => onSourceMove(index, -1)}><ArrowUp size={15} /></button>
-            <button class="priority-button" type="button" aria-label={`Move ${source} down`} disabled={index === selectedSources.length - 1} onclick={() => onSourceMove(index, 1)}><ArrowDown size={15} /></button>
-          </li>
-        {/each}
-      </ol>
-    {/if}
+          </label>
+          <button class="priority-button" type="button" title={`Move ${source} up`} aria-label={`Move ${source} up`} disabled={index <= 0} onclick={() => onSourceMove(index, -1)}><ArrowUp size={15} /></button>
+          <button class="priority-button" type="button" title={`Move ${source} down`} aria-label={`Move ${source} down`} disabled={index === -1 || index === selectedSources.length - 1} onclick={() => onSourceMove(index, 1)}><ArrowDown size={15} /></button>
+        </li>
+      {/each}
+    </ol>
   </section>
 
   <section class="refinement-group" aria-labelledby="category-heading">
     <h2 id="category-heading">Categories</h2>
+    <p class="refinement-help">Select categories to narrow results, then use the arrows to prioritize them within each source. With none selected, all categories are included. Shared categories apply to every selected source that has them.</p>
+    <p class="refinement-help">Priority applies to loaded results; filtering this list does not change it.</p>
     <input class="category-filter" type="search" bind:value={categoryQuery} placeholder="Filter categories" aria-label="Filter categories" />
     <div class="category-choices">
-      {#each visibleCategoryGroups as group}
-        <section class="category-source-group" aria-label={`${group.source} categories`}>
-          <h3>{group.source}</h3>
-          <div class="choices">
-            {#each group.categories as category}
-              <label class="choice">
-                <input type="checkbox" checked={selectedCategories.includes(category)} onchange={() => onCategoryChange(category)} />
-                <span>{categoryLabel(group.source, category)}</span>
-              </label>
-            {/each}
-          </div>
-        </section>
-      {/each}
-    </div>
-    {#if selectedCategories.length}
-      <ol class="priority-list" aria-label="Category priority">
-        {#each selectedCategories as category, index}
+      <ol class="priority-list" aria-label="Categories and priority">
+        {#each categoryChoices as choice (choice.category)}
           <li>
-            <span>{selectedCategoryLabel(category, selectedSources, categoriesBySource, categoryLabelsBySource)}</span>
-            <button class="priority-button" type="button" aria-label={`Move ${category} up`} disabled={index === 0} onclick={() => onCategoryMove(index, -1)}><ArrowUp size={15} /></button>
-            <button class="priority-button" type="button" aria-label={`Move ${category} down`} disabled={index === selectedCategories.length - 1} onclick={() => onCategoryMove(index, 1)}><ArrowDown size={15} /></button>
+            <label class="choice">
+              <input type="checkbox" checked={choice.selectedIndex !== -1} onchange={() => onCategoryChange(choice.category)} />
+              <span>{choice.label}<small class="choice-source">{choice.sources}</small></span>
+            </label>
+            <button class="priority-button" type="button" title={`Move ${choice.label} up`} aria-label={`Move ${choice.label} up`} disabled={choice.selectedIndex <= 0} onclick={() => onCategoryMove(choice.selectedIndex, -1)}><ArrowUp size={15} /></button>
+            <button class="priority-button" type="button" title={`Move ${choice.label} down`} aria-label={`Move ${choice.label} down`} disabled={choice.selectedIndex === -1 || choice.selectedIndex === selectedCategories.length - 1} onclick={() => onCategoryMove(choice.selectedIndex, 1)}><ArrowDown size={15} /></button>
           </li>
         {/each}
       </ol>
-    {/if}
+      {#if !categoryChoices.length}
+        <p class="refinement-help">{selectedSources.length ? "No categories match this filter." : "Choose a source to see its categories."}</p>
+      {/if}
+    </div>
   </section>
 </details>

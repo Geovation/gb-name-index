@@ -20,8 +20,8 @@ MAXIMUM_RESULTS_PER_SHARD = 50
 COORDINATE_DECIMAL_PLACES = 5
 
 # User-facing names and their source-builder keys, in compact-row order.
-RECORD_FIELDS = ("name", "category", "subtype", "locality", "postcodeDistrict", "region", "longitude", "latitude", "bbox", "source")
-SOURCE_RECORD_FIELDS = ("NAME1", "TYPE", "LOCAL_TYPE", "LOCALITY", "POSTCODE_DISTRICT", "REGION", "LONGITUDE", "LATITUDE", "bbox", "SOURCE")
+RECORD_FIELDS = ("name", "category", "subtype", "locality", "postcodeDistrict", "region", "longitude", "latitude", "bbox", "source", "sourceId")
+SOURCE_RECORD_FIELDS = ("NAME1", "TYPE", "LOCAL_TYPE", "LOCALITY", "POSTCODE_DISTRICT", "REGION", "LONGITUDE", "LATITUDE", "bbox", "SOURCE", "ID")
 RECORD_DICTIONARIES = {
     "category": "categories",
     "subtype": "subtypes",
@@ -117,40 +117,14 @@ SOURCE_CATEGORY_DEFAULTS = {
     },
 }
 
-# Overture categories already covered by OS Open Names. They are skipped unless
-# the build explicitly includes that type.
-OVERTURE_OVERLAP_CATEGORIES = {
-    "air_transport_facility_or_service",
-    "airport",
-    "beach",
-    "bridge",
-    "canal",
-    "castle",
-    "cemetery",
-    "ferry_service",
-    "forest",
-    "garden",
-    "ground_transport_facility_or_service",
-    "historic_site",
-    "island",
-    "lake",
-    "land_feature",
-    "lighthouse",
-    "marina",
-    "memorial_site",
-    "monument",
-    "mountain",
-    "national_park",
-    "nature_reserve",
-    "park",
-    "park_and_ride",
-    "pier",
-    "public_fountain",
-    "public_plaza",
-    "public_transit_facility_or_service",
-    "rail_facility_or_service",
-    "recreational_trail_or_path",
-    "river",
-    "train_station",
-    "waterfall",
+# Only clearly comparable categories participate in cross-source deduplication.
+OVERTURE_OS_SUBTYPE_MATCHES = {
+    "airport": {"Airport", "Airfield"},
+    "beach": {"Beach"},
+    "forest": {"Woodland Or Forest"},
+    "island": {"Island"},
+    "mountain": {"Hill Or Mountain"},
+    "train_station": {"Railway Station"},
+    "waterfall": {"Waterfall"},
 }
+DEDUPLICATION_DISTANCE_METRES = 10

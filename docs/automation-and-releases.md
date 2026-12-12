@@ -21,6 +21,8 @@ The Pages rebuild and release workflows also run both test suites before publish
 
 On a manual run, select **Force index refresh** to rebuild the data even when a recent copy is cached. Otherwise, a cached index younger than 30 days is reused. Changes under `builders/` or to `requirements.txt` change the cache key and trigger a new build.
 
+To check a branch's complete index before publishing, run the workflow manually for that branch with **Validate only** selected. It builds and checks the index without deploying Pages.
+
 Set the repository's Pages source to **GitHub Actions**. Jekyll renders `README.md` as the home page and the linked component guides as pages. Runtime assets are added alongside them:
 
 ```text

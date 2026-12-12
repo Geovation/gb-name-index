@@ -26,6 +26,9 @@
   let status = "Enter at least three characters.";
   let searchTimer;
   let activeRequest;
+  let searchVersion = 0;
+  let nextCursor = null;
+  let searching = false;
   let availableSources = ["OS Open Names", "Overture Places"];
   let categoriesBySource = {};
   let categoryLabelsBySource = {};
@@ -77,8 +80,13 @@
    * @param {Record<string, string | number | undefined>} record - Chosen search result.
    */
   function select(record) {
+    clearTimeout(searchTimer);
+    searchVersion += 1;
+    activeRequest?.abort();
     query = record.name;
     results = [];
+    nextCursor = null;
+    searching = false;
     selected = record;
     status = "Place selected.";
   }
@@ -113,57 +121,77 @@
   /** Wait briefly between keystrokes, and stop searches that no longer apply. */
   function scheduleSearch() {
     clearTimeout(searchTimer);
+    activeRequest?.abort();
+    const version = ++searchVersion;
     selected = undefined;
     results = [];
+    nextCursor = null;
+    searching = false;
     const searchQuery = query.trim();
     if (!selectedSources.length) {
-      activeRequest?.abort();
       status = "Choose at least one source.";
       return;
     }
     if (searchQuery.length < 3) {
-      activeRequest?.abort();
       status = "Enter at least three characters.";
       return;
     }
-    searchTimer = setTimeout(() => search(searchQuery), 180);
+    searchTimer = setTimeout(() => search(searchQuery, version), 180);
   }
 
   /**
     * Fetches matching records, ignores stale responses, and updates the result status.
    *
    * @param {string} searchQuery - Trimmed query captured when the search was scheduled.
+   * @param {number} version - Identifies the current search and filter state.
+   * @param {string} [cursor] - Continuation from a previous page.
    * @returns {Promise<void>}
    */
-  async function search(searchQuery) {
+  async function search(searchQuery, version, cursor) {
     activeRequest?.abort();
-    activeRequest = new AbortController();
-    status = "Searching index...";
+    const request = new AbortController();
+    activeRequest = request;
+    searching = true;
+    status = cursor ? "Loading more places..." : "Searching index...";
     const searchStartedAt = performance.now();
     try {
-      const matches = await index.search(searchQuery, {
-        signal: activeRequest.signal,
+      const page = await index.searchPage(searchQuery, {
+        signal: request.signal,
+        limit: 12,
+        cursor,
         sources: selectedSources,
         categories: selectedCategories.length ? selectedCategories : undefined,
         sourcePriority: selectedSources,
         categoryPriority: selectedCategories,
       });
-      if (query.trim() !== searchQuery) return;
+      if (version !== searchVersion) return;
       const searchDuration = Math.round(performance.now() - searchStartedAt);
-      results = matches.slice(0, 12);
-      if (!matches.length) {
+      results = cursor ? [...results, ...page.results] : page.results;
+      nextCursor = page.nextCursor;
+      if (!results.length && nextCursor) {
+        status = `No matches in this batch · load more to continue · ${searchDuration} ms`;
+      } else if (!results.length && page.incomplete) {
+        status = `Some matches are unavailable in this older index · ${searchDuration} ms`;
+      } else if (!results.length) {
         status = `No matching places · ${searchDuration} ms`;
-      } else if (matches.moreAvailable) {
-        status = `Showing first ${results.length} · keep typing to narrow · ${searchDuration} ms`;
+      } else if (nextCursor) {
+        status = `${results.length} shown · load more or keep typing · ${searchDuration} ms`;
+      } else if (page.incomplete) {
+        status = `${results.length} shown · some matches are unavailable in this older index · ${searchDuration} ms`;
       } else {
-        status = `${matches.length} matches · ${searchDuration} ms`;
+        status = `${results.length} matches · ${searchDuration} ms`;
       }
     } catch (error) {
-      if (error.name !== "AbortError") {
-        results = [];
+      if (version === searchVersion && error.name !== "AbortError") {
         status = "The index could not be searched.";
       }
+    } finally {
+      if (version === searchVersion) searching = false;
     }
+  }
+
+  function loadMore() {
+    if (nextCursor && !searching) search(query.trim(), searchVersion, nextCursor);
   }
 </script>
 
@@ -176,6 +204,11 @@
 
   <SearchInput bind:query {status} onInput={scheduleSearch} />
   <SearchResults {results} onSelect={select} {formatMeta} />
+  {#if nextCursor}
+    <button class="load-more" type="button" disabled={searching} onclick={loadMore}>
+      {searching ? "Loading..." : "Load more places"}
+    </button>
+  {/if}
   <RefinementPanel
     {availableSources}
     {selectedSources}
@@ -188,5 +221,5 @@
     onCategoryMove={(index, direction) => { selectedCategories = move(selectedCategories, index, direction); refreshSearch(); }}
   />
   <SelectedPlace {selected} />
-  <LibraryInfo />
+  <LibraryInfo {selectedSources} {selectedCategories} baseUrl={new URL(indexBaseUrl, window.location.href).href} />
 </main>
