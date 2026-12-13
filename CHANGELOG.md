@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0](https://github.com/Geovation/gb-name-index/compare/v1.0.1...v1.1.0) (2026-12-13)
+
+
+### Features
+
+* improve prototype autocomplete ([b1d9eaa](https://github.com/Geovation/gb-name-index/commit/b1d9eaa416247cbf0ec01d138535fc83324fe134))
+
 ## [1.0.1](https://github.com/Geovation/gb-name-index/compare/v1.0.0...v1.0.1) (2026-12-11)
 
 
