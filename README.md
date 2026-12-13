@@ -10,13 +10,13 @@ GB Name Index combines OS Open Names and Overture Places into one searchable ind
 
 ## Install a client
 
-Install a versioned client from a GitHub tag:
+Install the latest client from GitHub:
 
 ```bash
-npm install @geovation/gb-name-index@github:Geovation/gb-name-index#v0.1.0
+npm install @geovation/gb-name-index@github:Geovation/gb-name-index#main
 ```
 
-Replace `v0.1.0` with the release you want. The package is installed from GitHub, not the npm registry. See the [JavaScript client guide](docs/javascript-client.md) for browser and package examples.
+For a reproducible installation, replace `main` with a release tag. The package is installed from GitHub, not the npm registry. See the [JavaScript client guide](docs/javascript-client.md) for browser and package examples.
 
 ## About
 

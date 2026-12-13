@@ -127,6 +127,11 @@ main > header h1 {
   font-size: 0.78rem;
 }
 
+.load-more {
+  width: 100%;
+  margin: 12px 0 0;
+}
+
 .refinements {
   margin-top: 18px;
   border-top: 1px solid var(--pico-border-color);
@@ -149,9 +154,12 @@ main > header h1 {
   font-size: 1rem;
 }
 
-.choices {
-  display: grid;
-  gap: 6px;
+.refinement-help {
+  margin: 0 0 12px;
+  color: #596374;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-size: 0.875rem;
+  line-height: 1.5;
 }
 
 .choice {
@@ -165,28 +173,24 @@ main > header h1 {
 
 .choice input {
   width: 1rem;
+  flex-shrink: 0;
   margin: 0;
 }
 
+.choice-source {
+  display: block;
+  color: #596374;
+  font-size: 0.75rem;
+}
+
 .category-choices {
-  max-height: 180px;
+  max-height: 280px;
   overflow-y: auto;
   padding-right: 8px;
 }
 
 .category-filter {
   --pico-border-radius: 4px;
-}
-
-.category-source-group + .category-source-group {
-  margin-top: 16px;
-}
-
-.category-source-group h3 {
-  margin: 0 0 8px;
-  color: #b9472d;
-  font-family: ui-sans-serif, system-ui, sans-serif;
-  font-size: 0.8rem;
 }
 
 .priority-list {
@@ -259,6 +263,22 @@ main > header h1 {
 
 .library > p {
   margin-bottom: 16px;
+}
+
+.library h2 {
+  margin: 20px 0 8px;
+  color: var(--pico-color);
+  font-size: 1.15rem;
+}
+
+.copy-example {
+  width: auto;
+  margin: 0 10px 0 0;
+  padding: 8px 14px;
+}
+
+.copy-status {
+  font-size: 0.875rem;
 }
 
 .library pre {

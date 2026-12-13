@@ -23,6 +23,7 @@ License names below are taken from the libraries' package or distribution metada
 | --- | --- | --- |
 | DuckDB | Read and filter Overture GeoParquet data | MIT |
 | pyproj | Convert coordinates to WGS 84 | MIT |
+| Shapely | Filter Overture coordinates to Great Britain | BSD-3-Clause |
 | Requests | Download OS and Overture source data | Apache-2.0 |
 | Svelte | Build the search harness interface | MIT |
 | Vite | Run and bundle the harness | MIT |
@@ -41,5 +42,6 @@ The two source datasets have separate terms from the project code and libraries:
 
 - **OS Open Names** is available under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/). Apps using its records must show the credit in [Attribution](attribution.md).
 - **Overture Places** uses CDLA-Permissive 2.0 or Apache 2.0, depending on source. Follow the [Overture attribution guidance](https://docs.overturemaps.org/attribution/) and review its [Places licensing details](https://docs.overturemaps.org/guides/places/).
+- **Natural Earth** provides the approximate Great Britain boundary used during builds. Its data is [public domain](https://www.naturalearthdata.com/about/terms-of-use/).
 
 The required credits and links are also included in [`ATTRIBUTION.md`](../ATTRIBUTION.md).

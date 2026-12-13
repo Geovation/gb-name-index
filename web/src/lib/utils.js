@@ -51,6 +51,32 @@ export function selectedCategoryLabel (
 }
 
 /**
+ * Generates a client example using the same source and category settings as the harness.
+ *
+ * @param {string[]} sources - Selected sources in priority order.
+ * @param {string[]} categories - Selected categories in priority order.
+ * @param {string} [baseUrl] - Index URL used by the harness.
+ * @returns {string} Copyable JavaScript example.
+ */
+export function clientExample (sources, categories, baseUrl) {
+  const clientOptions = {}
+  if (baseUrl) clientOptions.baseUrl = baseUrl
+  clientOptions.sourcePriority = sources
+  if (categories.length) clientOptions.categoryPriority = categories
+  const searchOptions = { sources, limit: 12 }
+  if (categories.length) searchOptions.categories = categories
+  return `import { createNameIndex } from "@geovation/gb-name-index";
+
+const index = createNameIndex(${JSON.stringify(clientOptions, null, 2)});
+const options = ${JSON.stringify(searchOptions, null, 2)};
+
+const firstPage = await index.searchPage("Baker Street", options);
+console.log(firstPage.results);
+
+// To continue, pass firstPage.nextCursor as options.cursor.`
+}
+
+/**
  * Makes a coordinate pair readable for the selected-place details.
  *
  * @param {{latitude?: number, longitude?: number}} record - Place record.
@@ -90,6 +116,7 @@ export function resultMeta (
     resultNameCounts.get(record.name.toLowerCase()) > 1 &&
     resultContextCounts.get(context) > 1
   return [
+    record.matchedName && `Matched: ${record.matchedName}`,
     record.subtype ||
       categoryLabel(record.source, record.category, categoryLabelsBySource),
     record.locality,

@@ -19,6 +19,7 @@
       latitude: "Latitude",
       bbox: "Bounds (west, south, east, north)",
       source: "Source",
+      sourceId: "Source ID",
     };
     return knownLabels[label] ?? label;
   }

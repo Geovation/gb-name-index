@@ -21,7 +21,9 @@ Vite serves the harness locally with a small synthetic sample index. If `build/d
 
 ## What it demonstrates
 
-The manifest supplies the available sources and categories. Results show the context needed to distinguish similar names, and the status indicates when a short list has more matches than shown.
+The manifest supplies the available sources and categories. Results show the context needed to distinguish similar names. The status and **Load more places** button expose additional pages; a filtered page can be empty while more shards remain to search. **Use the client** generates copyable JavaScript from the selected sources, categories, and priority order.
+
+Under **Refine results**, each list combines checkboxes and priority arrows. Choose sources to search; use their arrows to prioritize loaded results after exact-name matches. Choose categories to narrow results, then use their arrows to set priority within each source. When no categories are selected, all categories are included. The category search filters the list only, not the results or their priority. Ordering applies to loaded results, not every unvisited shard.
 
 | Component | Purpose |
 | --- | --- |
@@ -43,8 +45,8 @@ flowchart TD
   App -->|query, filters, and cancel signal| Client["JavaScript client<br/>fetch, decode, filter, rank"]
   Client -->|GET manifest or matching shards| Data["/data/index.json<br/>and routed shard files"]
   Data -->|manifest and compact rows| Client
-  Client -->|ranked matches and moreAvailable| App
-  App -->|up to 12 choices| Results["SearchResults"]
+  Client -->|ranked page and continuation| App
+  App -->|12 choices per page| Results["SearchResults"]
   Results -->|selected record| App
   App -->|selected place details| Selection["SelectedPlace"]
   App -->|client usage guidance| Info["LibraryInfo"]

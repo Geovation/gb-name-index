@@ -11,6 +11,7 @@ import math
 import re
 import shutil
 import tempfile
+import unicodedata
 import zipfile
 from pathlib import Path
 from urllib.parse import urlparse
@@ -68,9 +69,12 @@ def append_names(
             continue
         record = {
             key: (row.get(columns[key]) or "").strip()
-            for key in ("NAME1", "TYPE", "LOCAL_TYPE", "LOCALITY", "REGION", "COUNTRY")
+            for key in ("ID", "NAME1", "TYPE", "LOCAL_TYPE", "LOCALITY", "REGION", "COUNTRY")
             if key in columns and row.get(columns[key])
         }
+        alternate_name = (row.get(columns.get("NAME2", "")) or "").strip()
+        if alternate_name:
+            record["ALTERNATE_NAMES"] = [alternate_name]
         populated_place = (row.get(columns.get("POPULATED_PLACE", "")) or "").strip()
         if populated_place:
             record["LOCALITY"] = populated_place
@@ -135,7 +139,8 @@ def read_names(archive: Path, maximum_records: int | None = None) -> list[dict[s
 
 def normalize_name(value: object) -> str:
     """Make a name suitable for prefix routing by removing case and punctuation differences."""
-    return re.sub(r"[^a-z0-9]", "", str(value).casefold())
+    normalized = unicodedata.normalize("NFKD", str(value).lower()).replace("ß", "ss")
+    return re.sub(r"[^a-z0-9]", "", normalized)
 
 
 def compact_value(field: str, value: object) -> object:
@@ -175,30 +180,48 @@ def split_shard(
     routes: dict[str, str],
     leaves: dict[str, list[list[object | None]]],
     truncated: dict[str, int],
+    overflow: dict[str, int],
 ) -> None:
     """Write small groups as leaf shards and split large groups into longer prefixes.
 
     `routes` records which next characters lead to child groups. If too many
-    records share one exact name to split further, keep the configured shortlist
-    and record the full count in `truncated`.
+    records share one exact name to split further, put the remaining records in
+    numbered overflow files. Older clients can still read the first file.
     """
     rows = stable_sort(rows)
     names = {normalize_name(row[0]) for row in rows}
-    if len(names) == 1 and len(rows) > MAXIMUM_RESULTS_PER_SHARD:
+    if len(names) == 1 and (
+        len(rows) > MAXIMUM_RESULTS_PER_SHARD or encoded_size(rows) > MAXIMUM_SHARD_BYTES
+    ):
         name = names.pop()
         if len(prefix) >= len(name):
-            leaves[prefix] = rows[:MAXIMUM_RESULTS_PER_SHARD]
-            truncated[prefix] = len(rows)
+            pages: list[list[list[object | None]]] = []
+            page: list[list[object | None]] = []
+            page_size = 3
+            for row in rows:
+                row_size = encoded_size([row]) - 3
+                if row_size + 3 > MAXIMUM_SHARD_BYTES:
+                    raise ValueError(f"One record for {name!r} exceeds the shard size limit")
+                if page and (len(page) == MAXIMUM_RESULTS_PER_SHARD or page_size + row_size + 1 > MAXIMUM_SHARD_BYTES):
+                    pages.append(page)
+                    page = []
+                    page_size = 3
+                page_size += row_size + (1 if page else 0)
+                page.append(row)
+            if page:
+                pages.append(page)
+            leaves[prefix] = pages[0]
+            for index, page in enumerate(pages[1:], start=1):
+                leaves[f"{prefix}~{index}"] = page
+            if len(pages) > 1:
+                truncated[prefix] = len(rows)
+                overflow[prefix] = len(pages) - 1
             return
         if prefix != name:
             next_character = name[len(prefix)]
             routes[prefix] = next_character
-            split_shard(prefix + next_character, rows, routes, leaves, truncated)
+            split_shard(prefix + next_character, rows, routes, leaves, truncated, overflow)
             return
-        leaves[prefix] = rows[:MAXIMUM_RESULTS_PER_SHARD]
-        if len(rows) > MAXIMUM_RESULTS_PER_SHARD:
-            truncated[prefix] = len(rows)
-        return
 
     if encoded_size(rows) <= MAXIMUM_SHARD_BYTES:
         leaves[prefix] = rows
@@ -211,7 +234,7 @@ def split_shard(
         groups.setdefault(character, []).append(row)
     routes[prefix] = "".join(sorted(groups))
     for character, child_rows in groups.items():
-        split_shard(prefix + character, child_rows, routes, leaves, truncated)
+        split_shard(prefix + character, child_rows, routes, leaves, truncated, overflow)
 
 
 def build(records: list[dict[str, object]], output: Path, release: str, source_url: str) -> None:
@@ -252,13 +275,25 @@ def build(records: list[dict[str, object]], output: Path, release: str, source_u
                 value = dictionary_indexes[field][str(value)]
             values.append(value)
         roots.setdefault(shard, []).append(values)
+        alternatives = {}
+        for alternate in record.get("ALTERNATE_NAMES", []):
+            alternate_normalized = normalize_name(alternate)
+            if len(alternate_normalized) >= MINIMUM_SHARD_LENGTH and alternate_normalized != normalized:
+                alternatives.setdefault(alternate_normalized, alternate)
+        ordered_alternatives = [alternatives[key] for key in sorted(alternatives)]
+        for alternate in ordered_alternatives:
+            alternate_values = values.copy()
+            alternate_values[0] = alternate
+            alternate_values.extend([name, ordered_alternatives])
+            roots.setdefault(normalize_name(alternate)[:MINIMUM_SHARD_LENGTH], []).append(alternate_values)
 
     output.mkdir(parents=True, exist_ok=True)
     routes: dict[str, str] = {}
     leaves: dict[str, list[list[object | None]]] = {}
     truncated: dict[str, int] = {}
+    overflow: dict[str, int] = {}
     for shard, values in roots.items():
-        split_shard(shard, values, routes, leaves, truncated)
+        split_shard(shard, values, routes, leaves, truncated, overflow)
     for shard, values in leaves.items():
         path = output / f"{shard}.json"
         path.write_text(json.dumps(values, ensure_ascii=True, separators=(",", ":")) + "\n", encoding="utf-8")
@@ -273,7 +308,8 @@ def build(records: list[dict[str, object]], output: Path, release: str, source_u
         "maxResultsPerShard": MAXIMUM_RESULTS_PER_SHARD,
         "routes": routes,
         "truncated": truncated,
-        "schema": RECORD_FIELDS,
+        "overflow": overflow,
+        "schema": (*RECORD_FIELDS, "canonicalName", "alternateNames"),
         "categories": dictionaries["category"],
         "subtypes": dictionaries["subtype"],
         "localities": dictionaries["locality"],
@@ -292,8 +328,8 @@ def build(records: list[dict[str, object]], output: Path, release: str, source_u
             for source in SOURCES
         },
         "coordinatePrecision": COORDINATE_DECIMAL_PLACES,
-        "format": "adaptive-prefix-record-arrays-v4",
-        "normalization": "casefold; remove non-alphanumeric characters",
+        "format": "adaptive-prefix-record-arrays-v5",
+        "normalization": "lowercase; NFKD; replace sharp s with ss; remove non-alphanumeric characters",
     }
     (output / "index.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 

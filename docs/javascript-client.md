@@ -7,12 +7,12 @@ title: JavaScript client
 
 The client gives an app immediate access to the combined OS and Overture data without a search service to build or operate. It fetches the manifest once, finds the relevant shard, and returns matching records. The public lookup has no API key or usage fee, and the consuming app does not need to host the data or run a backend. It does need an internet connection; browser ESM imports also need cross-origin modules allowed by the app's content security policy.
 
-## Install a pinned release
+## Install the client
 
-Install a tagged version directly from the public GitHub repository:
+Install the current version directly from the public GitHub repository:
 
 ```bash
-npm install @geovation/gb-name-index@github:Geovation/gb-name-index#v0.1.0
+npm install @geovation/gb-name-index@github:Geovation/gb-name-index#main
 ```
 
 Import the client using its package name:
@@ -23,7 +23,7 @@ import { search, dataAttribution } from "@geovation/gb-name-index";
 const places = await search("Baker Street");
 ```
 
-Replace `v0.1.0` with the release tag you want to pin. npm clones the tagged source and runs the package's `prepare` build to create the bundles. Git must be available to npm. The package is not published to the npm registry.
+For a reproducible installation, replace `main` with a release tag that includes the features you need. npm clones the source and runs the package's `prepare` build to create the bundles. Git must be available to npm. The package is not published to the npm registry.
 
 ## Use the latest client without installing
 
@@ -63,9 +63,9 @@ The default client uses the public GitHub Pages data directory. `baseUrl` should
 
 ## Search behavior
 
-`search(query, options)` matches names that start with the query after lowercasing and removing non-alphanumeric characters. Queries shorter than the manifest's minimum length return no results. A search result is an array of decoded records with a `moreAvailable` property.
+`search(query, options)` matches names that start with the query. Current indexes lowercase and decompose accents, expand `ß` to `ss`, and remove other non-alphanumeric characters; older indexes retain their original normalization. Queries shorter than the manifest's minimum length return no results. A search result is an array of decoded records with a `moreAvailable` property.
 
-Records are plain objects with lower-camel-case keys. Each record has one display `name`; source-specific alternate name fields are not repeated in the public API. Optional fields with no value are omitted. The downloaded shard uses integer indexes for repeated strings to stay small; the client resolves those indexes through the manifest and returns normal strings:
+Records are plain objects with lower-camel-case keys. Each record has a display `name`. When a search matches an alternate name instead, `name` remains the source's primary name and `matchedName` contains the name that matched. Optional fields with no value are omitted. The downloaded shard uses integer indexes for repeated strings to stay small; the client resolves those indexes through the manifest and returns normal strings:
 
 ```js
 {
@@ -89,9 +89,29 @@ Options:
 - `sourcePriority`: order preferred sources in the returned list.
 - `categoryPriority`: order preferred categories within a source.
 - `previewLimit`: target result count when the query ends at a branch that has several child shards. The default is 20.
+- `maxShards`: maximum child shards inspected for a branch preview. The default is 12.
 - `signal`: cancel in-flight fetches with an `AbortSignal`.
 
-Exact name matches sort first, then source priority, category priority, and stable display fields. Values missing from a priority list sort after listed values. If a filter is omitted, the client does not filter on it.
+Exact name matches sort first, then source priority, category priority, and stable display fields. Values missing from a priority list sort after listed values. If a filter is omitted, the client does not filter on it. Rankings apply to the records collected, not to unvisited shards.
+
+## Load more results
+
+Use `searchPage` for a strict result limit and continuation. The existing `search` method remains available for applications using the array API.
+
+```js
+import { createNameIndex } from "@geovation/gb-name-index";
+
+const index = createNameIndex();
+const options = { limit: 12, categories: ["transportNetwork"] };
+const first = await index.searchPage("London", options);
+const next = first.nextCursor
+  ? await index.searchPage("London", { ...options, cursor: first.nextCursor })
+  : null;
+```
+
+Each page has `results`, `nextCursor`, `moreAvailable`, and `incomplete`. Pass the same query, filters, and priorities with the cursor. Cursors are for the same client and index version; restart the search after changing them. Results are ranked within each page, not globally across unvisited shards.
+
+`limit` defaults to 20 and can be 1–100. `maxShards` defaults to 12 and can be 1–100. A page may be empty yet have a `nextCursor` when the shard budget is exhausted before a filtered match is found. `moreAvailable` is conservative: later shards may have no matching results. If an older index permanently truncated a name group, `incomplete` is true even after its available pages are exhausted.
 
 ```mermaid
 %% caption: The client caches metadata, fetches the query's leaf or a bounded branch preview, then returns ranked records.
@@ -123,14 +143,15 @@ sequenceDiagram
   Client-->>App: Matching records and moreAvailable status
 ```
 
-When a query identifies one leaf shard, the client reads that shard. If the query ends at a routing branch, it visits the exact-name shard first, then other child shards in a stable order, and returns a preview. `moreAvailable` is true when the preview has more child data or the selected leaf is marked as truncated in the manifest.
+When a query identifies one leaf shard, the client reads that shard. If the query ends at a routing branch, it visits the exact-name shard first, then other child shards in a stable order, and returns a preview. Filters are applied before deciding whether the preview target has been met. `search` may return more than its target from a single shard and does not read overflow shards; use `searchPage` to page through those records.
 
 ## Client methods
 
 - `createNameIndex(options)` creates a client with its own cached manifest and shard requests.
-- `search(query, options)` returns matching records. A missing shard is treated as an empty result; other failed HTTP responses reject the promise.
+- `search(query, options)` returns matching records. A missing unrouted root shard is treated as an empty result; missing shards declared by a route and other failed HTTP responses reject the promise.
+- `searchPage(query, options)` returns a bounded page and continuation cursor. A missing shard explicitly listed by a route or overflow entry rejects rather than appearing as an empty result.
 - `metadata()` returns the cached manifest. Use it to build source and category filter controls.
-- `clearCache()` drops cached manifest and shard data so the next call fetches fresh files.
+- `clearCache()` drops cached manifest and shard data so the next call fetches fresh files. Concurrent callers have independent cancellation; completed requests are cached.
 - `normalize(value)` exposes the same name normalization used for prefix matching.
 
 The module also exports a ready-to-use `nameIndex`, its `search` method, and `dataAttribution`. Display the data attribution in the consuming product; see [Attribution](attribution.md).
