@@ -31,10 +31,20 @@ test('Jekyll source uses GitHub Pages plugins for README and Markdown links', as
   const stylesheet = await readFile('assets/css/style.scss', 'utf8')
   assert.equal((stylesheet.match(/^---$/gm) ?? []).length, 2)
   assert.equal((stylesheet.match(/@import "{{ site\.theme }}";/g) ?? []).length, 1)
+  assert.match(stylesheet, /@import "geovation-cayman";/)
+  assert.ok(
+    stylesheet.indexOf('@import "{{ site.theme }}";') <
+      stylesheet.indexOf('@import "geovation-cayman";')
+  )
   assert.match(stylesheet, /\.main-content > h1:first-of-type\s*\{\s*display:\s*none/)
   assert.match(stylesheet, /\.site-footer-owner\s*\{\s*display:\s*none/)
+  const geovationTheme = await readFile('_sass/geovation-cayman.scss', 'utf8')
+  assert.match(geovationTheme, /\$geovation-gold:\s*#f7a70b/)
+  assert.match(geovationTheme, /\.page-header\s*\{/)
+  assert.match(geovationTheme, /:focus-visible/)
 
   const head = await readFile('_includes/head-custom.html', 'utf8')
+  assert.match(head, /fonts\.googleapis\.com\/css2\?family=Lato/)
   assert.match(head, /jekyll-mermaid\.js/)
   assert.match(head, /docs\.css/)
 
@@ -46,8 +56,8 @@ test('Jekyll source uses GitHub Pages plugins for README and Markdown links', as
 
   const workflow = await readFile('.github/workflows/update-places.yml', 'utf8')
   assert.match(workflow, /actions\/jekyll-build-pages@v1/)
-  assert.match(workflow, /web\/docs\.css web\/jekyll-mermaid\.js/)
-  assert.match(workflow, /build\/pages-source\/assets\/fonts/)
+  assert.match(workflow, /- '_sass\/\*\*'/)
+  assert.match(workflow, /cp -R _includes _sass assets docs build\/pages-source/)
   assert.match(workflow, /cp ATTRIBUTION\.md build\/pages-source\/_includes\/attribution\.md/)
   assert.match(workflow, /cp LICENSE build\/pages-source\/_includes\/license\.md/)
   assert.match(workflow, /sudo chown -R "\$\(id -u\):\$\(id -g\)" build\/pages-site/)
