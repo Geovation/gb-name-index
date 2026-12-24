@@ -1,6 +1,10 @@
 ---
 layout: default
 title: Develop and run tests
+description: Set up the repository locally and run its tests and builds.
+nav_title: Develop
+nav_order: 6
+published: true
 ---
 
 # Develop and Run Tests

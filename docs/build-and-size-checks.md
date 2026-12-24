@@ -1,6 +1,10 @@
 ---
 layout: default
 title: Build and size checks
+description: Understand generated files and check that Pages deployments stay within size limits.
+nav_title: Build and size
+nav_order: 7
+published: true
 ---
 
 # Build and Size Checks

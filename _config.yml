@@ -13,3 +13,11 @@ readme_index:
   remove_originals: true
 relative_links:
   enabled: true
+defaults:
+  - scope:
+      path: README.md
+    values:
+      title: GB Name Index
+      nav_title: Home
+      nav_order: 1
+      published: true

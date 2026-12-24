@@ -1,6 +1,10 @@
 ---
 layout: default
 title: Technologies and licenses
+description: Review the libraries, source data, fonts, and licenses used by the project.
+nav_title: Technologies
+nav_order: 9
+published: true
 ---
 
 # Technologies and Licenses
@@ -12,7 +16,7 @@ The project code is licensed under the [MIT License](../LICENSE). The libraries,
 - **Python** reads the source data and builds the combined index.
 - **JavaScript** provides the client that searches the published index.
 - **Svelte and Vite** build the interactive search harness.
-- **Jekyll and Cayman** render the documentation. Cayman supplies the page layout and base styles; the project adds its font and diagram styling.
+- **Jekyll and Cayman** render the documentation. The project adds Geovation branding, page navigation, and accessible Mermaid diagrams.
 - **GitHub Pages** hosts the static documentation, client, harness, and index. **GitHub Actions** runs tests and publishes updates.
 
 ## Direct libraries

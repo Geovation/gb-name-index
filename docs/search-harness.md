@@ -1,6 +1,10 @@
 ---
 layout: default
 title: Search harness
+description: Explore the interactive harness and learn how it uses the public name index.
+nav_title: Harness
+nav_order: 4
+published: true
 ---
 
 # Search Harness

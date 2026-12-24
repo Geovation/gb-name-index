@@ -1,6 +1,10 @@
 ---
 layout: default
 title: JavaScript client
+description: Install and use the JavaScript client to search the index, filter results, and handle errors.
+nav_title: Client
+nav_order: 3
+published: true
 ---
 
 # JavaScript Client

@@ -1,6 +1,10 @@
 ---
 layout: default
 title: Automation and releases
+description: Learn how CI, data refreshes, Pages publishing, and client releases work.
+nav_title: Automation
+nav_order: 8
+published: true
 ---
 
 # Automation and Releases

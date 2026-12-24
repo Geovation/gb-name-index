@@ -9,6 +9,7 @@ on:
       - 'ATTRIBUTION.md'
       - '_config.yml'
       - '_includes/**'
+      - '_layouts/**'
       - 'LICENSE'
       - 'README.md'
       - '_sass/**'
@@ -153,7 +154,7 @@ jobs:
         run: |
           mkdir -p build/pages-source
           cp README.md ATTRIBUTION.md LICENSE _config.yml build/pages-source/
-          cp -R _includes _sass assets docs build/pages-source/
+          cp -R _includes _layouts _sass assets docs build/pages-source/
           cp ATTRIBUTION.md build/pages-source/_includes/attribution.md
           cp LICENSE build/pages-source/_includes/license.md
           cp web/docs.css web/jekyll-mermaid.js build/pages-source/

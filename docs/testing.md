@@ -1,6 +1,10 @@
 ---
 layout: default
 title: Tests
+description: Run the JavaScript and Python tests and learn which project behaviors they cover.
+nav_title: Tests
+nav_order: 5
+published: true
 ---
 
 # Tests

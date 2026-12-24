@@ -1,6 +1,10 @@
 ---
 layout: default
 title: Data builders
+description: Learn how OS Open Names and Overture Places are combined into the searchable index.
+nav_title: Data
+nav_order: 2
+published: true
 ---
 
 # Data Builders
