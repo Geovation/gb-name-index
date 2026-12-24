@@ -2,22 +2,7 @@
 ---
 
 @import "{{ site.theme }}";
-
-@font-face {
-  font-family: "Manrope";
-  font-style: normal;
-  font-weight: 200 800;
-  font-display: swap;
-  src: url("../fonts/manrope-latin-wght-normal.woff2") format("woff2");
-}
-
-body {
-  font-family: "Manrope", sans-serif;
-}
-
-a {
-  color: #2859d6;
-}
+@import "geovation-cayman";
 
 .main-content > h1:first-of-type {
   display: none;

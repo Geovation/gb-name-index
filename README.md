@@ -26,10 +26,10 @@ The builders select records, normalize names and coordinates, and apply configur
 
 - **Data:** Python, DuckDB, and pyproj.
 - **Client and harness:** JavaScript, Svelte, and Vite.
-- **Documentation and hosting:** Jekyll with the Cayman theme on GitHub Pages.
+- **Documentation and hosting:** Jekyll with the Geovation-branded Cayman theme on GitHub Pages.
 - **Automation:** GitHub Actions tests and publishes the project.
 
-See [Technologies and licenses](docs/technologies-and-licenses.md) for the libraries, what each one does, and its license. Cayman gives the docs a ready-made responsive page layout and base styles; the project only adds its font and diagram styling.
+See [Technologies and licenses](docs/technologies-and-licenses.md) for the libraries, what each one does, and its license. Cayman provides the responsive page layout, with Geovation branding and project-specific diagram styling.
 
 ## Develop and contribute
 
